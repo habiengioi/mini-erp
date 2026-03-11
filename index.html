@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini ERP - Smart Production (Phase 1)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #f3f4f6; }
+    </style>
+</head>
+<body class="p-8 font-sans text-gray-800">
+
+    <div class="max-w-6xl mx-auto space-y-6">
+        <div class="bg-white p-6 rounded-lg shadow-md flex justify-between items-center border-l-4 border-blue-600">
+            <div>
+                <h1 class="text-2xl font-bold text-gray-800">🏭 Mini ERP: Phase 1 (Procure-to-Pay)</h1>
+                <p class="text-sm text-gray-500 mt-1">Sponsor: Đang test luồng Mua hàng & Nhập kho</p>
+            </div>
+            <button onclick="resetData()" class="bg-red-100 text-red-600 px-4 py-2 rounded hover:bg-red-200 transition text-sm font-semibold">
+                🔄 Xóa Dữ liệu (Reset)
+            </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            
+            <div class="bg-white p-6 rounded-lg shadow-md">
+                <h2 class="text-lg font-bold border-b pb-2 mb-4 flex items-center">
+                    <span class="text-xl mr-2">📦</span> Tồn kho hiện tại (Inventory)
+                </h2>
+                <div id="inventory-list" class="space-y-3">
+                    </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-lg shadow-md md:col-span-2">
+                <h2 class="text-lg font-bold border-b pb-2 mb-4 flex items-center">
+                    <span class="text-xl mr-2">🛒</span> Quản lý Đơn mua hàng (PO)
+                </h2>
+                
+                <div class="bg-blue-50 p-4 rounded mb-6 border border-blue-100">
+                    <h3 class="font-semibold text-blue-800 mb-3">+ Tạo Đơn Mua Hàng Mới (Draft)</h3>
+                    <div class="flex gap-3">
+                        <select id="po-item" class="border p-2 rounded w-1/2">
+                            <option value="RM-001">RM-001: Thép cuộn</option>
+                            <option value="RM-002">RM-002: Nhựa ABS</option>
+                        </select>
+                        <input type="number" id="po-qty" placeholder="Số lượng..." class="border p-2 rounded w-1/3" min="1">
+                        <button onclick="createPO()" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 font-semibold w-1/4">
+                            Tạo PO
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="font-semibold text-gray-700 mb-3">Danh sách Đơn hàng:</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-gray-100 text-sm">
+                                    <th class="p-2 border">Mã PO</th>
+                                    <th class="p-2 border">Vật tư</th>
+                                    <th class="p-2 border">Số lượng</th>
+                                    <th class="p-2 border">Trạng thái</th>
+                                    <th class="p-2 border text-center">Hành động (Giám đốc)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="po-list" class="text-sm">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-lg shadow-md md:col-span-3 border-t-4 border-green-500">
+                <h2 class="text-lg font-bold border-b pb-2 mb-4 flex items-center text-green-700">
+                    <span class="text-xl mr-2">🏭</span> Phân hệ Xưởng: Nhập Kho (Goods Receipt)
+                </h2>
+                <div class="flex gap-4 items-end bg-green-50 p-4 rounded border border-green-100">
+                    <div class="w-1/3">
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">Mã đơn hàng (PO ID)</label>
+                        <select id="gr-po-id" class="border p-2 rounded w-full">
+                            </select>
+                    </div>
+                    <div class="w-1/3">
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">Số lượng thực nhận (Kg)</label>
+                        <input type="number" id="gr-qty" placeholder="Nhập số lượng thực tế..." class="border p-2 rounded w-full">
+                    </div>
+                    <div class="w-1/3">
+                        <button onclick="receiveGoods()" class="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700 font-bold w-full h-10 shadow">
+                            XÁC NHẬN NHẬP KHO
+                        </button>
+                    </div>
+                </div>
+                <p class="text-sm text-gray-500 mt-2 italic">* Thử nghiệm kịch bản rủi ro: Cố tình nhập số lượng LỚN HƠN số lượng trên PO đã duyệt để xem hệ thống chặn lại.</p>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- ALAN: DATABASE (Lưu trong LocalStorage) ---
+        const defaultItems = [
+            { id: 'RM-001', name: 'Thép cuộn', unit: 'Kg', stock: 0 },
+            { id: 'RM-002', name: 'Nhựa ABS', unit: 'Kg', stock: 50 }
+        ];
+
+        function initDB() {
+            if (!localStorage.getItem('erp_items')) {
+                localStorage.setItem('erp_items', JSON.stringify(defaultItems));
+            }
+            if (!localStorage.getItem('erp_pos')) {
+                localStorage.setItem('erp_pos', JSON.stringify([]));
+            }
+            renderUI();
+        }
+
+        // --- LẤY DỮ LIỆU ---
+        function getItems() { return JSON.parse(localStorage.getItem('erp_items')); }
+        function getPOs() { return JSON.parse(localStorage.getItem('erp_pos')); }
+        function saveItems(data) { localStorage.setItem('erp_items', JSON.stringify(data)); }
+        function savePOs(data) { localStorage.setItem('erp_pos', JSON.stringify(data)); }
+
+        // --- DENNIS: API & LOGIC ---
+
+        // 1. Tạo PO
+        function createPO() {
+            const itemId = document.getElementById('po-item').value;
+            const qty = parseInt(document.getElementById('po-qty').value);
+            
+            if (!qty || qty <= 0) {
+                alert("Vui lòng nhập số lượng hợp lệ!"); return;
+            }
+
+            const pos = getPOs();
+            const newPO = {
+                id: 'PO-' + (pos.length + 1).toString().padStart(3, '0'),
+                itemId: itemId,
+                qty: qty,
+                status: 'Draft' // Trạng thái nháp
+            };
+            
+            pos.push(newPO);
+            savePOs(pos);
+            document.getElementById('po-qty').value = '';
+            renderUI();
+        }
+
+        // 2. Phê duyệt PO (Quyền Giám đốc)
+        function approvePO(poId) {
+            const pos = getPOs();
+            const po = pos.find(p => p.id === poId);
+            if (po && po.status === 'Draft') {
+                po.status = 'Approved';
+                savePOs(pos);
+                renderUI();
+            }
+        }
+
+        // 3. Nhập kho (Kiểm soát rủi ro khắt khe)
+        function receiveGoods() {
+            const poId = document.getElementById('gr-po-id').value;
+            const receiveQty = parseInt(document.getElementById('gr-qty').value);
+
+            if (!poId) { alert("Vui lòng chọn PO cần nhập kho!"); return; }
+            if (!receiveQty || receiveQty <= 0) { alert("Vui lòng nhập số lượng nhận!"); return; }
+
+            const pos = getPOs();
+            const poIndex = pos.findIndex(p => p.id === poId);
+            const po = pos[poIndex];
+
+            // Rào cản 1: Chỉ cho nhập PO đã duyệt
+            if (po.status !== 'Approved') {
+                alert("Lỗi: PO này chưa được duyệt (Approve) hoặc đã nhập kho xong!"); return;
+            }
+
+            // Rào cản 2: BẮT LỖI GIAN LẬN / NHẬP LỐ
+            if (receiveQty > po.qty) {
+                alert(`🚨 HỆ THỐNG TỪ CHỐI:\nSố lượng thực nhận (${receiveQty}) vượt quá định mức trên PO (${po.qty}).\nVui lòng kiểm tra lại chứng từ!`);
+                return;
+            }
+
+            // Nếu qua rào cản -> Thực thi giao dịch
+            // Cập nhật PO
+            pos[poIndex].status = 'Received';
+            savePOs(pos);
+
+            // Cập nhật Kho
+            const items = getItems();
+            const itemIndex = items.findIndex(i => i.id === po.itemId);
+            items[itemIndex].stock += receiveQty;
+            saveItems(items);
+
+            document.getElementById('gr-qty').value = '';
+            alert("✅ Nhập kho thành công! Tồn kho đã được cập nhật.");
+            renderUI();
+        }
+
+        // --- MAYA: HIỂN THỊ GIAO DIỆN ---
+        function renderUI() {
+            const items = getItems();
+            const pos = getPOs();
+
+            // Render Tồn kho
+            const inventoryHtml = items.map(item => `
+                <div class="flex justify-between items-center bg-gray-50 p-3 rounded border">
+                    <div>
+                        <p class="font-bold text-gray-800">${item.id}</p>
+                        <p class="text-xs text-gray-500">${item.name}</p>
+                    </div>
+                    <div class="text-xl font-bold text-blue-600">${item.stock} <span class="text-sm font-normal text-gray-500">${item.unit}</span></div>
+                </div>
+            `).join('');
+            document.getElementById('inventory-list').innerHTML = inventoryHtml;
+
+            // Render Danh sách PO
+            const poHtml = pos.map(po => {
+                let statusBadge = '';
+                let actionBtn = '';
+
+                if (po.status === 'Draft') {
+                    statusBadge = '<span class="bg-yellow-100 text-yellow-800 px-2 py-1 rounded text-xs font-bold">Chờ duyệt (Draft)</span>';
+                    actionBtn = `<button onclick="approvePO('${po.id}')" class="bg-green-500 text-white px-3 py-1 rounded text-xs hover:bg-green-600 font-bold w-full">Duyệt (Approve)</button>`;
+                } else if (po.status === 'Approved') {
+                    statusBadge = '<span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-bold">Đã duyệt (Approved)</span>';
+                    actionBtn = `<span class="text-gray-400 text-xs italic">Đang chờ hàng về...</span>`;
+                } else {
+                    statusBadge = '<span class="bg-gray-200 text-gray-600 px-2 py-1 rounded text-xs font-bold">Hoàn tất (Received)</span>';
+                    actionBtn = `-`;
+                }
+
+                const itemName = items.find(i => i.id === po.itemId)?.name || '';
+
+                return `
+                <tr class="border-b hover:bg-gray-50">
+                    <td class="p-2 font-semibold text-gray-700">${po.id}</td>
+                    <td class="p-2">${itemName}</td>
+                    <td class="p-2 font-bold">${po.qty}</td>
+                    <td class="p-2">${statusBadge}</td>
+                    <td class="p-2 text-center">${actionBtn}</td>
+                </tr>
+                `;
+            }).join('');
+            document.getElementById('po-list').innerHTML = poHtml || '<tr><td colspan="5" class="p-4 text-center text-gray-500">Chưa có đơn hàng nào.</td></tr>';
+
+            // Render dropdown cho màn hình Nhập Kho (Chỉ lấy các PO đã Approved)
+            const approvedPOs = pos.filter(p => p.status === 'Approved');
+            const grPoHtml = approvedPOs.map(po => `<option value="${po.id}">${po.id} (Cần nhập: ${po.qty})</option>`).join('');
+            document.getElementById('gr-po-id').innerHTML = grPoHtml || '<option value="">-- Không có PO nào đang chờ --</option>';
+        }
+
+        // Reset Data cho mục đích test
+        function resetData() {
+            if(confirm("Xóa toàn bộ dữ liệu test và làm lại từ đầu?")) {
+                localStorage.removeItem('erp_items');
+                localStorage.removeItem('erp_pos');
+                initDB();
+            }
+        }
+
+        // Khởi chạy khi load trang
+        window.onload = initDB;
+    </script>
+</body>
+</html>
